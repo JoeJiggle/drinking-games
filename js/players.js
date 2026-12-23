@@ -3,6 +3,21 @@ import { get, set } from './db.js';
 
 const MAX_NAME = 20;
 let list = [];
+let savedList = null;
+
+export const isTemporary = () => savedList !== null;
+
+// Die gespeicherte Liste bleibt bei einer temporären Runde unberührt.
+export function setTemporary(enabled) {
+  if (enabled === isTemporary()) return;
+  if (enabled) {
+    savedList = list;
+    list = [];
+  } else {
+    list = savedList;
+    savedList = null;
+  }
+}
 
 export async function loadPlayers() {
   const saved = await get('players', []);
@@ -19,7 +34,7 @@ const taken = (name, exceptId) =>
 const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
 function save() {
-  set('players', list).catch(() => {});
+  if (!isTemporary()) set('players', list).catch(() => {});
 }
 
 export function addPlayer(raw, gender) {
@@ -60,7 +75,7 @@ export function restorePlayer(player, index) {
   save();
 }
 
-export function clearPlayers() {
+export async function clearPlayers() {
+  if (!isTemporary()) await set('players', []);
   list = [];
-  save();
 }

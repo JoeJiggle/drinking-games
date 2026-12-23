@@ -13,6 +13,7 @@
 //              multi: Namen antippen, „Weiter“ ruft session.act('vote', [ids]) – sonst ruft ein Tipp session.act(id)
 //   chart?     Balkendiagramm auf der Karte: [{ label, value, highlight }]
 //   outcome?   gewählte Aktion bzw. Namen (wird beim Zurückblättern hervorgehoben)
+import { getPlayers, clearPlayers, isTemporary } from '../players.js';
 import { t, tn, pick } from '../i18n.js';
 import { state, go } from '../router.js';
 import { getGame, rulesText } from '../games/registry.js';
@@ -157,17 +158,22 @@ function setPaused(open) {
   sheet.classList.toggle('open', open);
 }
 
-function hideCurrent() {
+async function hideCurrent(event) {
   const card = state.current;
   if (!card?.id || !state.session.skip) return;
   const gameId = state.gameId;
-  hideCard(gameId, card.id);
+  const button = event.currentTarget;
+  button.disabled = true;
+  try { await hideCard(gameId, card.id); }
+  catch { return; }
+  finally { button.disabled = false; }
+  if (state.current !== card || state.view !== 'play') return;
   setPaused(false);
   showToast({
     id: 'hidden',
     text: t('game.hidden'),
     action: t('players.undo'),
-    onAction: () => unhideCard(gameId, card.id),
+    onAction: () => unhideCard(gameId, card.id).catch(() => {}),
   });
   const next = state.session.skip();
   if (!next) {
@@ -423,9 +429,22 @@ export function endView(root) {
       </div>
       <div class="end-actions">
         <button class="btn-next" data-act="again">${esc(t('end.again'))}</button>
+        ${getPlayers().length ? `<button class="sheet-btn danger" data-act="clear-players">${esc(t('players.clear'))}</button>` : ''}
         <button class="sheet-btn" data-act="hub">${esc(t('end.hub'))}</button>
       </div>
     </div>`;
   root.querySelector('[data-act=again]').addEventListener('click', () => startGame());
-  root.querySelector('[data-act=hub]').addEventListener('click', () => go('hub', { session: null, current: null }));
+  const exit = () => {
+    document.querySelector('[data-toast="removed"]')?.remove();
+    go('hub', { session: null, current: null });
+  };
+  root.querySelector('[data-act=clear-players]')?.addEventListener('click', async () => {
+    if (!window.confirm(t('players.clearConfirm'))) return;
+    try { await clearPlayers(); } catch { return; }
+    exit();
+  });
+  root.querySelector('[data-act=hub]').addEventListener('click', () => {
+    if (isTemporary()) clearPlayers();
+    exit();
+  });
 }

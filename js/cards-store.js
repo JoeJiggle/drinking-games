@@ -1,67 +1,54 @@
-// Eigene Karten, aussortierte Karten und Datum der letzten Sicherung (auf dem Gerät gespeichert)
+// Erst nach bestätigtem Schreibvorgang die sichtbaren Listen ersetzen.
 import { get, set } from './db.js';
-import { applyBackup } from './core/backup.js';
 
 let custom = [];
 let hidden = new Set();
-let lastBackup = null;
+let pending = Promise.resolve();
 
 export async function loadCardStore() {
-  const [c, h, b] = await Promise.all([get('customCards', []), get('hiddenCards', []), get('lastBackup', null)]);
+  const [c, h] = await Promise.all([get('customCards', []), get('hiddenCards', [])]);
   custom = Array.isArray(c) ? c : [];
   hidden = new Set(Array.isArray(h) ? h : []);
-  lastBackup = b;
+}
+
+function enqueue(change) {
+  const task = pending.then(change);
+  pending = task.catch(() => {}); // Folgende Änderungen auch nach einem Fehler zulassen.
+  return task;
 }
 
 const key = (gameId, cardId) => `${gameId}/${cardId}`;
-const saveHidden = () => set('hiddenCards', [...hidden]).catch(() => {});
-const saveCustom = () => set('customCards', custom).catch(() => {});
-
 export const isHidden = (gameId, cardId) => hidden.has(key(gameId, cardId));
 export const hiddenCount = () => hidden.size;
 
-export function hideCard(gameId, cardId) {
-  hidden.add(key(gameId, cardId));
-  saveHidden();
+function changeHidden(change) {
+  return enqueue(async () => {
+    const next = new Set(hidden);
+    change(next);
+    await set('hiddenCards', [...next]);
+    hidden = next;
+  });
 }
+export const hideCard = (game, card) => changeHidden(next => next.add(key(game, card)));
+export const unhideCard = (game, card) => changeHidden(next => next.delete(key(game, card)));
+export const clearHidden = () => changeHidden(next => next.clear());
 
-export function unhideCard(gameId, cardId) {
-  hidden.delete(key(gameId, cardId));
-  saveHidden();
-}
-
-export function clearHidden() {
-  hidden = new Set();
-  saveHidden();
-}
-
-export const getCustom = (gameId) => (gameId ? custom.filter((c) => c.game === gameId) : custom);
+export const getCustom = (gameId) => gameId ? custom.filter(c => c.game === gameId) : custom;
 
 export function addCustom({ game, list, cat, text }) {
-  const card = { id: 'c-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), game, list, cat, text: text.trim() };
-  custom = [...custom, card];
-  saveCustom();
-  return card;
+  return enqueue(async () => {
+    const card = { id: 'c-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), game, list, cat, text: text.trim() };
+    const next = [...custom, card];
+    await set('customCards', next);
+    custom = next;
+    return card;
+  });
 }
 
 export function removeCustom(id) {
-  custom = custom.filter((c) => c.id !== id);
-  saveCustom();
-}
-
-export const getLastBackup = () => lastBackup;
-
-export function markBackup(date = new Date()) {
-  lastBackup = date.toISOString();
-  set('lastBackup', lastBackup).catch(() => {});
-}
-
-export const backupData = () => ({ customCards: custom, hiddenCards: [...hidden] });
-
-export function restoreBackup(incoming, mode) {
-  const next = applyBackup(backupData(), incoming, mode);
-  custom = next.customCards;
-  hidden = new Set(next.hiddenCards);
-  saveCustom();
-  saveHidden();
+  return enqueue(async () => {
+    const next = custom.filter(c => c.id !== id);
+    await set('customCards', next);
+    custom = next;
+  });
 }

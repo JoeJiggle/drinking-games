@@ -1,7 +1,8 @@
 // Service Worker: App-Dateien offline verfügbar machen
 // Bei jeder Änderung CACHE erhöhen (gleich wie APP_VERSION in js/version.js)
 // und neue Dateien unten eintragen.
-const CACHE = 'drinkinggames-v1.4.1';
+const PREFIX = 'drinkinggames-';
+const CACHE = 'drinkinggames-v1.5.0';
 
 const CORE = [
   './',
@@ -20,7 +21,6 @@ const CORE = [
   'js/core/placeholders.js',
   'js/core/matching.js',
   'js/core/custom.js',
-  'js/core/backup.js',
   'js/games/registry.js',
   'js/games/never/game.js',
   'js/games/truthordare/game.js',
@@ -76,7 +76,7 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(PREFIX) && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -89,16 +89,17 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   // Fremde Adressen: nur Netzwerk (die App nutzt derzeit keine)
-  if (new URL(req.url).origin !== self.location.origin) return;
+  if (!req.url.startsWith(self.registration.scope)) return;
 
   event.respondWith(
-    caches.match(req, { ignoreSearch: true }).then(async (hit) => {
+    caches.open(CACHE).then(async (cache) => {
+      const hit = await cache.match(req, { ignoreSearch: true });
       if (hit) return hit;
       try {
         return await fetch(req);
       } catch (err) {
         if (req.mode === 'navigate') {
-          const index = await caches.match('index.html');
+          const index = await cache.match('index.html');
           if (index) return index;
         }
         throw err;

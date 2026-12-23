@@ -15,7 +15,7 @@ const arg = (name) => {
 const PORT = 8099;
 const DEBUG_PORT = 9339;
 const remoteUrl = arg('--url');
-const url = remoteUrl || `http://localhost:${PORT}/`;
+const url = remoteUrl || `http://127.0.0.1:${PORT}/`;
 const outDir = arg('--out') || join(tmpdir(), 'drinkinggames-check');
 mkdirSync(outDir, { recursive: true });
 

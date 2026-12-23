@@ -1,21 +1,17 @@
-// Eigene Karten schreiben, löschen, sichern und wiederherstellen
-import { t, tn, pick, getLang } from '../i18n.js';
+// Eigene Karten schreiben und löschen
+import { t, pick } from '../i18n.js';
 import { go, render } from '../router.js';
 import { getGames, getGame } from '../games/registry.js';
-import { getCustom, addCustom, removeCustom, getLastBackup, markBackup, backupData, restoreBackup } from '../cards-store.js';
+import { getCustom, addCustom, removeCustom } from '../cards-store.js';
 import { checkCustomText, MAX_TEXT } from '../core/custom.js';
-import { createBackup, parseBackup, MAX_BACKUP_BYTES } from '../core/backup.js';
 import { esc, icons } from './dom.js';
 import { shell } from './shell.js';
 import { showToast } from './toast.js';
-import { choose } from './dialog.js';
 import { visibleCategories } from './setup.js';
 
-const REMIND_DAYS = 30;
 const form = { game: null, list: null, cat: null, text: '' }; // bleibt beim Neuzeichnen erhalten
 
 const editableGames = () => getGames().filter((g) => g.status === 'active' && g.meta.custom?.length);
-const formatDate = (iso) => new Date(iso).toLocaleDateString(getLang() === 'de' ? 'de-DE' : 'en-GB');
 
 function seg(name, items, current) {
   return `
@@ -34,10 +30,7 @@ export function customView(root) {
   const cats = visibleCategories(game);
   if (!cats.some((c) => c.id === form.cat)) form.cat = cats[0].id;
 
-  const all = getCustom();
   const mine = getCustom(game.id);
-  const last = getLastBackup();
-  const overdue = all.length > 0 && (!last || Date.now() - new Date(last).getTime() > REMIND_DAYS * 86400000);
   const listLabel = (list) => pick(lists.find((l) => l.list === list)?.label);
   const catOf = (id) => (game.meta.categories || []).find((c) => c.id === id);
 
@@ -72,7 +65,7 @@ export function customView(root) {
               <li class="prow ccard">
                 <div class="ccard-body">
                   <span class="ccard-meta">${esc(listLabel(c.list))} · ${cat ? `${cat.icon} ${esc(pick(cat.name))}` : esc(c.cat)}</span>
-                  <span class="ccard-text">${esc(c.text)}</span>
+                  <span class="ccard-text"></span>
                 </div>
                 <button class="del" data-del="${esc(c.id)}" aria-label="${esc(t('custom.delete'))}">${icons.close}</button>
               </li>`;
@@ -80,22 +73,10 @@ export function customView(root) {
                 .join('')
             : `<li class="empty">${esc(t('custom.empty'))}</li>`
         }
-      </ul>
-
-      <h2 class="section">${esc(t('backup.title'))}</h2>
-      <div class="group">
-        <p>${esc(t('backup.text'))}</p>
-        <p class="${overdue ? 'warn' : 'muted'}">${esc(last ? t('backup.last', { date: formatDate(last) }) : t('backup.never'))}${
-          overdue && last ? ` – ${esc(t('backup.reminder'))}` : ''
-        }</p>
-        <div class="btn-row">
-          <button class="btn-soft" id="bexport">${esc(t('backup.export'))}</button>
-          <button class="btn-soft" id="bimport">${esc(t('backup.import'))}</button>
-        </div>
-        <input type="file" id="bfile" accept=".json,application/json" hidden>
-      </div>`,
+      </ul>`,
   });
 
+  root.querySelectorAll('.ccard-text').forEach((el, i) => { el.textContent = mine[i].text; });
   const text = document.getElementById('ctext');
   text.addEventListener('input', () => {
     form.text = text.value;
@@ -111,99 +92,29 @@ export function customView(root) {
   pickSeg('list', 'list');
   pickSeg('cat', 'cat');
 
-  document.getElementById('cadd').addEventListener('click', () => {
+  document.getElementById('cadd').addEventListener('click', async (event) => {
     const error = checkCustomText(form.text, def.maxPlayers ?? 0);
     if (error) {
       document.getElementById('cmsg').textContent = t(`custom.err.${error}`);
       return;
     }
-    addCustom({ game: game.id, list: form.list, cat: form.cat, text: form.text });
+    const button = event.currentTarget;
+    button.disabled = true;
+    const draft = form.text;
+    try { await addCustom({ game: game.id, list: form.list, cat: form.cat, text: draft }); }
+    catch { return; }
+    finally { button.disabled = false; }
+    if (draft !== form.text) return;
     form.text = '';
     showToast({ id: 'custom', text: t('custom.added'), duration: 2000 });
     render();
   });
 
   root.querySelectorAll('[data-del]').forEach((b) =>
-    b.addEventListener('click', () => {
+    b.addEventListener('click', async () => {
       if (!window.confirm(t('custom.deleteConfirm'))) return;
-      removeCustom(b.dataset.del);
+      try { await removeCustom(b.dataset.del); } catch { return; }
       render();
     }),
   );
-
-  document.getElementById('bexport').addEventListener('click', exportBackup);
-  const file = document.getElementById('bfile');
-  document.getElementById('bimport').addEventListener('click', () => file.click());
-  file.addEventListener('change', () => {
-    if (file.files?.[0]) importBackup(file.files[0]);
-  });
-}
-
-async function exportBackup() {
-  const date = new Date().toISOString().slice(0, 10);
-  const json = JSON.stringify(createBackup(backupData()), null, 2);
-  const name = `schwips-backup-${date}.json`;
-  const blob = new Blob([json], { type: 'application/json' });
-  try {
-    const shareFile = new File([blob], name, { type: 'application/json' });
-    if (navigator.canShare?.({ files: [shareFile] })) {
-      await navigator.share({ files: [shareFile], title: name });
-    } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    }
-    markBackup();
-    showToast({ id: 'backup', text: t('backup.saved'), duration: 2500 });
-    render();
-  } catch (err) {
-    if (err?.name !== 'AbortError') showToast({ id: 'backup', text: t('backup.failed') });
-  }
-}
-
-// Was ein Import enthalten darf: bekannte Spiele mit ihren Kategorien und Kartenlisten
-function allowedContent() {
-  return Object.fromEntries(
-    getGames()
-      .filter((g) => g.status === 'active')
-      .map((g) => [
-        g.id,
-        {
-          cats: (g.meta.categories || []).map((c) => c.id),
-          lists: Object.fromEntries((g.meta.custom || []).map((l) => [l.list, l.maxPlayers ?? 0])),
-        },
-      ]),
-  );
-}
-
-async function importBackup(file) {
-  let incoming;
-  try {
-    if (file.size > MAX_BACKUP_BYTES) throw new Error('zu groß');
-    incoming = parseBackup(await file.text(), allowedContent());
-  } catch {
-    showToast({ id: 'backup', text: t('backup.invalid') });
-    return;
-  }
-  const mode = await choose({
-    title: t('backup.importTitle'),
-    text: tn('backup.importText', incoming.customCards.length),
-    buttons: [
-      { label: t('backup.merge'), value: 'merge', style: 'primary' },
-      { label: t('backup.replace'), value: 'replace', style: 'danger' },
-      { label: t('backup.cancel'), value: null },
-    ],
-  });
-  if (!mode) return;
-  restoreBackup(incoming, mode);
-  showToast({
-    id: 'backup',
-    text: incoming.skipped ? `${t('backup.done')} · ${tn('backup.skipped', incoming.skipped)}` : t('backup.done'),
-    duration: incoming.skipped ? 5000 : 2500,
-  });
-  render();
 }

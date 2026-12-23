@@ -10,7 +10,7 @@ Aktuell spielbar:
 
 Die App startet auf Englisch; die Flagge oben im Hub wechselt die Sprache.
 
-**Einstellungen:** Bildschirm anlassen, Spicy ausblenden, Trinkstärke (rechnet alle Schluckzahlen um), Spicy-Paare, Spieloptionen pro Spiel, Design hell/dunkel/automatisch, große Schrift, Animationen reduzieren, eigene Karten (mit Sicherung als Datei), aussortierte Karten zurücksetzen, nach Updates suchen, alles zurücksetzen.
+**Einstellungen:** Bildschirm anlassen, Spicy ausblenden, Trinkstärke (rechnet alle Schluckzahlen um), Spicy-Paare, Spieloptionen pro Spiel, Design hell/dunkel/automatisch, große Schrift, Animationen reduzieren, eigene Karten, aussortierte Karten zurücksetzen, nach Updates suchen, alles zurücksetzen.
 
 ## Aufbau
 
@@ -109,7 +109,7 @@ Karten in `cards.json` mit `type`: `task` (Aufgabe), `all` (Alle, die …), `rul
   "end": { "de": "{p1} darf wieder laut reden.", "en": "{p1} may talk out loud again." } }
 ```
 
-Nach dem Ändern `node --test tests/` ausführen: Der Test meldet fehlende Übersetzungen, doppelte ids und Tippfehler in Platzhaltern.
+Nach dem Ändern `npm test` ausführen: Der Test meldet fehlende Übersetzungen, doppelte ids und Tippfehler in Platzhaltern.
 
 ## Neues Spiel hinzufügen
 
@@ -133,8 +133,8 @@ In `game.json` außerdem möglich (Beispiele in den beiden vorhandenen Spielen):
 ## Lokal testen
 
 ```
-node scripts/serve.mjs          → http://localhost:8080/
-node --test tests/              → Logik- und Inhaltstests
+node scripts/serve.mjs          → http://127.0.0.1:8080/
+npm test              → Logik- und Inhaltstests
 node scripts/check-pwa.mjs      → Headless-Edge: Service Worker, Spielablauf, Sprachwechsel, Offline-Start
 node scripts/make-icons.mjs     → App-Symbole neu erzeugen
 ```
@@ -142,8 +142,7 @@ node scripts/make-icons.mjs     → App-Symbole neu erzeugen
 ## Sicherheit
 
 - **Content Security Policy** per Meta-Tag in `index.html` (GitHub Pages sendet selbst keine): nur eigene Skripte, keine Inline-Skripte, keine externen Quellen. `'unsafe-inline'` gilt nur für Styles (Kartenfarben als `style`-Attribut). Der Browser-Test prüft, dass es keine Verstöße gibt und eingeschleuste Inline-Skripte blockiert werden.
-- Alles, was Nutzer eingeben oder importieren (Namen, eigene Karten, Sicherungen), wird vor der Anzeige maskiert.
-- **Import von Sicherungen** (`js/core/backup.js`): höchstens 1 MB, 2000 eigene und 5000 aussortierte Karten; nur bekannte Spiele, Listen und Kategorien; Texte höchstens 240 Zeichen mit gültigen Platzhaltern; unbekannte Felder werden verworfen, Ungültiges übersprungen und gemeldet.
+- Alles, was Nutzer eingeben (Namen, eigene Karten), wird vor der Anzeige maskiert.
 - Sicherheitskorrekturen immer mit erhöhter Version veröffentlichen (`APP_VERSION` und Cache-Name), damit der Service Worker sie ausliefert.
 
 ## Bibliotheken und Datenquellen
@@ -152,7 +151,13 @@ Keine. Alle Kartentexte sind eigene Formulierungen. Der Ordner `vendor/` wird ni
 
 ## Auf dem iPhone
 
+Bei «Nur für diese Runde» bleiben Namen im Arbeitsspeicher. Nach dem Spiel löscht die Rückkehr zum Hub diese Namen. Die zuvor gespeicherte Liste bleibt getrennt erhalten.
+
 - **Installieren:** Seite in Safari öffnen → Teilen → „Zum Home-Bildschirm“.
 - **Updates:** App ganz schließen, neu öffnen, unten auf „Neu laden“ tippen.
 - **Daten:** Gespeichert werden Sprache, Spielerliste, Einstellungen, eigene und aussortierte Karten – nur auf dem Gerät. Wer das Symbol vom Home-Bildschirm löscht, löscht auch diese Daten.
-- **Sicherung:** Einstellungen → Eigene Karten → „Sichern“ speichert eigene und aussortierte Karten als Datei (z. B. in iCloud Drive), „Wiederherstellen“ liest sie wieder ein (zusammenführen oder ersetzen). Nach 30 Tagen ohne Sicherung erscheint dort ein Hinweis.
+
+
+## Prüfung vor der Veröffentlichung
+
+Auf einem separaten Branch entwickeln, die Versionsnummer in `js/version.js` und den Cache in `sw.js` gemeinsam aktualisieren. Mit Node 24 und `npm test` die Tests einschliesslich Cache-Trennung ausführen. GitHub Actions prüft zusätzlich den Browserstart. Nach erfolgreichen Tests den geprüften Stand nach `main` übernehmen. Für eine Rückkehr zu einer früheren Fassung einen Gegencommit mit neuer Cache-Version verwenden.

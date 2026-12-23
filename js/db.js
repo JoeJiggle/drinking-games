@@ -17,6 +17,8 @@ const MIGRATIONS = {
 let dbPromise = null;
 let memory = null; // Ersatz, falls IndexedDB nicht verfügbar ist (z. B. privater Modus)
 
+export const sessionOnly = () => memory !== null;
+
 function open() {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -82,5 +84,10 @@ export async function set(key, value) {
     memory.set(key, value);
     return;
   }
-  await tx('readwrite', (s) => s.put(value, key));
+  try {
+    await tx('readwrite', (s) => s.put(value, key));
+  } catch (error) {
+    window.dispatchEvent(new Event('storage-write-failed'));
+    throw error;
+  }
 }

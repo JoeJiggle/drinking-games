@@ -1,6 +1,7 @@
 // Einstiegspunkt der App
 import { initDb, get, set } from './db.js';
-import { initI18n } from './i18n.js';
+import { showToast } from './ui/toast.js';
+import { initI18n, t } from './i18n.js';
 import { loadPlayers } from './players.js';
 import { loadSettings, setting } from './settings.js';
 import { loadCardStore } from './cards-store.js';
@@ -27,6 +28,8 @@ async function start() {
   const lang = await get('lang', null);
   await Promise.all([initI18n(lang), loadPlayers(), loadSettings(), loadCardStore(), loadRegistry()]);
 
+  window.addEventListener('storage-write-failed', () =>
+    showToast({ id: 'storage', text: t('storage.failed'), duration: 6500 }));
   registerView('hub', hubView);
   registerView('players', playersView);
   registerView('settings', settingsView);

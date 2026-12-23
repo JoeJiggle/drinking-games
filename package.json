@@ -5,7 +5,7 @@
   "description": "Schwips – private PWA mit Trinkspielen. npm wird nur für Hilfsskripte genutzt, die App selbst hat keine Abhängigkeiten.",
   "scripts": {
     "serve": "node scripts/serve.mjs",
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.js",
     "icons": "node scripts/make-icons.mjs",
     "check": "node scripts/check-pwa.mjs"
   }

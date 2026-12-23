@@ -1,7 +1,7 @@
 // Spieler-Setup als wiederverwendbarer Baustein: im Tab „Spieler“ und vor jedem Spiel
 import { t, tn } from '../i18n.js';
 import { render } from '../router.js';
-import { getPlayers, addPlayer, renamePlayer, toggleGender, removePlayer, restorePlayer, clearPlayers } from '../players.js';
+import { getPlayers, addPlayer, renamePlayer, toggleGender, removePlayer, restorePlayer, clearPlayers, isTemporary, setTemporary } from '../players.js';
 import { esc, icons } from './dom.js';
 import { showToast } from './toast.js';
 
@@ -9,6 +9,10 @@ const SYMBOL = { m: '♂︎', f: '♀︎' };
 
 export function mountPlayers(el, { onChange = () => {}, showClear = false } = {}) {
   el.innerHTML = `
+    <label class="row">
+      <span class="row-text">${esc(t('players.temp'))}<span class="row-hint">${esc(t('players.tempHint'))}</span></span>
+      <input id="temporary-players" class="switch" type="checkbox" ${isTemporary() ? 'checked' : ''}>
+    </label>
     <div class="add-box">
       <input id="pname" type="text" maxlength="20" placeholder="${esc(t('players.placeholder'))}"
         autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
@@ -23,6 +27,18 @@ export function mountPlayers(el, { onChange = () => {}, showClear = false } = {}
     ${showClear ? `<button class="link-danger" id="pclear">${esc(t('players.clear'))}</button>` : ''}`;
 
   const input = el.querySelector('#pname');
+  const temporary = el.querySelector('#temporary-players');
+  temporary.addEventListener('change', () => {
+    if (!temporary.checked && getPlayers().length && !window.confirm(t('players.discard'))) {
+      temporary.checked = true;
+      return;
+    }
+    document.querySelector('[data-toast="removed"]')?.remove();
+    setTemporary(temporary.checked);
+    input.value = '';
+    msg('');
+    update();
+  });
   const msg = (text) => {
     const m = document.getElementById('pmsg');
     if (m) m.textContent = text;
@@ -54,10 +70,11 @@ export function mountPlayers(el, { onChange = () => {}, showClear = false } = {}
       msg(input.value.trim() ? t('players.pickGender') : t('players.err.empty'));
     }
   });
-  el.querySelector('#pclear')?.addEventListener('click', () => {
+  el.querySelector('#pclear')?.addEventListener('click', async () => {
     if (!getPlayers().length) return;
     if (window.confirm(t('players.clearConfirm'))) {
-      clearPlayers();
+      document.querySelector('[data-toast="removed"]')?.remove();
+      try { await clearPlayers(); } catch { return; }
       update();
     }
   });
@@ -81,7 +98,7 @@ export function mountPlayers(el, { onChange = () => {}, showClear = false } = {}
           .map(
             (p) => `
         <li class="prow" data-id="${esc(p.id)}">
-          <input class="pn" value="${esc(p.name)}" maxlength="20" aria-label="${esc(t('players.placeholder'))}"
+          <input class="pn" maxlength="20" aria-label="${esc(t('players.placeholder'))}"
             autocomplete="off" autocorrect="off" autocapitalize="words" spellcheck="false" enterkeyhint="done">
           <button class="gtoggle g-${p.gender}" data-act="gender"
             aria-label="${esc(t(p.gender === 'm' ? 'players.genderM' : 'players.genderF'))}">${SYMBOL[p.gender]}</button>
@@ -91,9 +108,10 @@ export function mountPlayers(el, { onChange = () => {}, showClear = false } = {}
           .join('')
       : `<li class="empty">${esc(t('players.empty'))}</li>`;
 
-    list.querySelectorAll('.prow').forEach((row) => {
+    list.querySelectorAll('.prow').forEach((row, index) => {
       const id = row.dataset.id;
       const nameInput = row.querySelector('.pn');
+      nameInput.value = players[index].name;
       nameInput.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') nameInput.blur();
       });

@@ -166,9 +166,9 @@ export function settingsView(root) {
   });
 
   document.getElementById('open-custom').addEventListener('click', () => go('custom'));
-  document.getElementById('reset-hidden').addEventListener('click', () => {
+  document.getElementById('reset-hidden').addEventListener('click', async () => {
     if (!window.confirm(t('settings.hiddenConfirm', { n: hiddenCount() }))) return;
-    clearHidden();
+    try { await clearHidden(); } catch { return; }
     render();
   });
   document.getElementById('check-update').addEventListener('click', async () => {
